@@ -2,14 +2,14 @@
 
 Sign up, upload your documents, ask questions in plain language. Every answer shows the file, page and exact quote it came from, and the app says "I couldn't find this" when it can't back an answer up.
 
-**Stack:** TypeScript, Next.js, Tailwind CSS, Express, MongoDB, OpenAI.
+**Stack:** TypeScript, Next.js, Tailwind CSS, Express, MongoDB, Google Gemini (or OpenAI).
 
 ## Run it
 
-You need Node 22+ and an OpenAI API key.
+You need Node 22+ and a Gemini API key ([free, no card](https://aistudio.google.com/apikey)). An OpenAI key also works.
 
 ```bash
-cp .env.example .env      # then put your key in OPENAI_API_KEY
+cp .env.example .env      # then put your key in GEMINI_API_KEY
 npm install
 npm run dev               # http://localhost:3000
 ```
@@ -30,14 +30,14 @@ npm test
 
 ### Deploying
 
-The `Dockerfile` runs the whole app as one service. Any container host works. Set `OPENAI_API_KEY`, `MONGODB_URI` (for example a MongoDB Atlas cluster) and `COOKIE_SECURE=true`. The host's `PORT` is respected.
+The `Dockerfile` runs the whole app as one service. Any container host works. Set `GEMINI_API_KEY`, `MONGODB_URI` (for example a MongoDB Atlas cluster) and `COOKIE_SECURE=true`. The host's `PORT` is respected.
 
 ## How it works
 
 ```
 Browser ──► Next.js ──/api──► Express (localhost only) ──► MongoDB
                                     │
-                                    └──► OpenAI (embeddings, answers)
+                                    └──► Gemini (embeddings, answers)
 ```
 
 **Upload.** The file is stored, then processed in the background:
@@ -75,6 +75,7 @@ A malicious document can still skew an answer about its own content. The quote s
 ## Decisions and trade-offs
 
 - **The server verifies every answer instead of trusting the prompt.** The cost: correct answers are sometimes dropped, for example when the model paraphrases a quote or adds up two numbers. For people making real decisions, that is the right way to fail.
+- **Gemini free tier**, so the demo costs nothing. It has daily request limits, and Google may use free-tier content to improve its products. Real users need the paid tier. Both providers are called through the OpenAI SDK, so switching is a change of key.
 - **No streaming.** An answer can't be shown before it has been checked.
 - **Replacing a document removes the old one immediately,** even if the new one then fails to process. No answer beats a stale one. There is no version history.
 - **Exact search in Node instead of Atlas Vector Search.** A separate search index updates with a delay, so it could briefly return deleted or replaced text. A scan of one user's chunks is always consistent and fast enough at 30 documents per user. It would not scale far beyond that.
@@ -95,6 +96,6 @@ A malicious document can still skew an answer about its own content. The quote s
 1. **A confidently wrong answer with a real quote.** Verification proves the quote exists and the numbers appear in the source. It does not prove the claim follows from them, for example reading the wrong column of a table.
 2. **Table extraction.** Merged cells, multi-column pages and rotated text can scramble rows.
 3. **Missed passages.** If search doesn't find the right chunk, the app says "not found" although the answer is there. Questions that need the whole document ("list every obligation") are weak.
-4. **Third-party processing.** Document text is sent to OpenAI. Users must be told.
+4. **Third-party processing.** Document text is sent to Google. On the free tier it may be used to improve their products, so this demo is not for confidential documents.
 5. **Deletion limits.** Data is removed from the live database, but not from the host's backups until they expire.
 6. **Scale.** One process, in-memory rate limits and processing queue, files stored in the database.

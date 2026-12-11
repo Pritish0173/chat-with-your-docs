@@ -30,7 +30,8 @@ export default function Login() {
     <main className="flex min-h-screen items-center justify-center p-4">
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
         <h1 className="text-xl font-semibold">Chat with your documents</h1>
-        <p className="mt-1 text-sm text-slate-500">Private to you. Every answer shows where it came from.</p>
+        <p className="mt-1 text-sm text-slate-500">Your documents are visible only to you. Every answer shows where it came from.</p>
+        <p className="mt-2 text-xs text-amber-700">Demo: text is processed by a third-party AI service. Don&apos;t upload confidential documents.</p>
         <form onSubmit={submit} className="mt-6 space-y-4">
           <label className="block text-sm font-medium">
             Email

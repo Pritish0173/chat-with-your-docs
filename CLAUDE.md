@@ -3,7 +3,7 @@
 A RAG app: users upload documents and ask questions. Take-home brief: TypeScript, Next.js + Tailwind frontend, Express backend.
 
 ## Layout
-- `server/src`: Express API. `documents.ts` (upload, versions, delete), `extract.ts` and `chunk.ts` (parsing), `retrieve.ts` (search), `verify.ts` (answer checking), `llm.ts` (OpenAI plus an offline fake).
+- `server/src`: Express API. `documents.ts` (upload, versions, delete), `extract.ts` and `chunk.ts` (parsing), `retrieve.ts` (search), `verify.ts` (answer checking), `llm.ts` (Gemini or OpenAI, plus an offline fake).
 - `web/app`: Next.js UI. `/api/*` is proxied to Express.
 
 ## Commands

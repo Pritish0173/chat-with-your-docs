@@ -84,25 +84,31 @@ export function buildPrompt({ question, previousQuestions, sources }: AnswerRequ
   return `${excerpts}\n\n${context}Question: ${question}`;
 }
 
-function openaiLlm(): Llm {
-  if (!config.openaiKey) throw new Error("OPENAI_API_KEY is not set. Copy .env.example to .env and add your key.");
-  const client = new OpenAI({ apiKey: config.openaiKey, timeout: 60_000, maxRetries: 3 });
+function hostedLlm(): Llm {
+  const { apiKey, keyName, baseURL, chatModel, embeddingModel } = config.model;
+  if (!apiKey) throw new Error(`${keyName} is not set. Copy .env.example to .env and add your key.`);
+  // Free tiers have per-minute limits, so retry (with backoff) more than usual.
+  const client = new OpenAI({ apiKey, baseURL, timeout: 60_000, maxRetries: 5 });
   return {
     async embed(texts) {
       const vectors: number[][] = [];
       for (let i = 0; i < texts.length; i += 64) {
+        const batch = texts.slice(i, i + 64);
         const response = await client.embeddings.create({
-          model: config.embeddingModel,
-          input: texts.slice(i, i + 64),
+          model: embeddingModel,
+          input: batch,
           dimensions: EMBEDDING_DIMENSIONS,
+          // Without this the SDK asks for base64, which not every compatible API returns.
+          encoding_format: "float",
         });
+        if (response.data.length !== batch.length) throw new Error("The embedding API returned an unexpected number of results.");
         vectors.push(...response.data.map((d) => d.embedding));
       }
       return vectors;
     },
     async answer(request) {
       const response = await client.chat.completions.create({
-        model: config.chatModel,
+        model: chatModel,
         temperature: 0,
         messages: [
           { role: "system", content: SYSTEM_PROMPT },
@@ -147,5 +153,5 @@ export function fakeLlm(): Llm {
 }
 
 export function createLlm(): Llm {
-  return config.llmProvider === "fake" ? fakeLlm() : openaiLlm();
+  return config.llmProvider === "fake" ? fakeLlm() : hostedLlm();
 }
