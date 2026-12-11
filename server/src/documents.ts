@@ -20,7 +20,7 @@ export function documentService(db: Db, llm: Llm) {
       const pages = await extractPages(Buffer.from(file.data.buffer), doc.mime);
       const chunks = chunkPages(pages);
       if (chunks.length > limits.chunksPerDocument) throw new UserError("This document has too much text to index.");
-      const embeddings = await llm.embed(chunks.map((c) => `${doc.name}\n${c.content}`));
+      const embeddings = await llm.embed(chunks.map((c) => `${doc.name}\n${c.content}`), "document");
 
       await db.chunks.deleteMany({ documentId: id, version });
       await db.chunks.insertMany(

@@ -95,7 +95,7 @@ A malicious document can still skew an answer about its own content. The quote s
 ## Biggest risks
 
 1. **A confidently wrong answer with a real quote.** Verification proves the quote exists and the numbers appear in the source. It does not prove the claim follows from them, for example reading the wrong column of a table.
-2. **Table extraction.** Merged cells, multi-column pages and rotated text can scramble rows.
+2. **Table and layout extraction.** The reader detects text columns and keeps table rows together, but pages that mix full-width blocks with columns (common in government publications) can still come out scrambled. Tested on a 31-page IRS publication: simple lookups worked, and questions on scrambled pages were refused rather than answered wrongly. Rotated text and merged cells are not handled.
 3. **Missed passages.** If search doesn't find the right chunk, the app says "not found" although the answer is there. Questions that need the whole document ("list every obligation") are weak.
 4. **Free-tier limits.** Gemini's free tier allows about 100 embeddings a minute. A long PDF pauses and resumes, so it can take several minutes, and a busy demo can hit the daily cap.
 5. **Third-party processing.** Document text is sent to Google. On the free tier it may be used to improve their products, so this demo is not for confidential documents.

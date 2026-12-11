@@ -30,7 +30,8 @@ export interface AnswerRequest {
 }
 
 export interface Llm {
-  embed(texts: string[]): Promise<number[][]>;
+  /** `kind` tells the embedding model whether a text is a stored passage or a search query. */
+  embed(texts: string[], kind?: "document" | "query"): Promise<number[][]>;
   answer(request: AnswerRequest): Promise<RawAnswer>;
 }
 
@@ -111,12 +112,15 @@ function hostedLlm(): Llm {
   if (!apiKey) throw new Error(`${keyName} is not set. Copy .env.example to .env and add your key.`);
   const client = new OpenAI({ apiKey, baseURL, timeout: 60_000, maxRetries: 2 });
   return {
-    async embed(texts) {
+    async embed(texts, kind = "document") {
       const vectors: number[][] = [];
       // A question (one or two texts) fails fast; a document upload waits.
-      const retries = texts.length > 2 ? 10 : 0;
+      const retries = kind === "query" ? 0 : 10;
+      // gemini-embedding-2 has no task type setting; Google documents text prefixes instead.
+      const format = (text: string) =>
+        embeddingModel.includes("embedding-2") ? (kind === "query" ? `task: search result | query: ${text}` : `title: none | text: ${text}`) : text;
       for (let i = 0; i < texts.length; i += 50) {
-        const batch = texts.slice(i, i + 50);
+        const batch = texts.slice(i, i + 50).map(format);
         const response = await withRateLimitRetry(
           () =>
             client.embeddings.create({

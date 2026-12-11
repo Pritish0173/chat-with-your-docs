@@ -10,6 +10,8 @@ const normalize = (text: string) =>
     .replace(/[“”]/g, '"')
     .replace(/[‐-―]/g, "-")
     .replace(/\|/g, " ")
+    // A model often writes "$23,625" for a table cell that says "23,625".
+    .replace(/[$€£]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 

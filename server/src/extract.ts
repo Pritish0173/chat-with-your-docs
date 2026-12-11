@@ -61,6 +61,54 @@ export function layoutLines(items: TextItem[]): string[] {
   });
 }
 
+/**
+ * Splits a page of prose into its text columns (newspaper style), left to
+ * right. Without this, a three-column page is read straight across and
+ * sentences from different columns are mixed together.
+ *
+ * A column gutter is a vertical strip that almost no text crosses. Tables also
+ * have empty strips between their cells, so this only applies to pages made of
+ * long text lines (prose); a table's short cells never qualify.
+ */
+export function splitColumns(items: TextItem[]): TextItem[][] {
+  if (items.length < 30) return [items];
+  const lengths = items.map((i) => i.str.trim().length).sort((a, b) => a - b);
+  if (lengths[Math.floor(lengths.length / 2)]! < 25) return [items];
+
+  const left = Math.floor(Math.min(...items.map((i) => i.x)));
+  const right = Math.ceil(Math.max(...items.map((i) => i.x + i.width)));
+  const span = right - left;
+  if (span < 200) return [items];
+
+  const covered = new Array<number>(span + 2).fill(0);
+  for (const item of items) {
+    const from = Math.max(0, Math.floor(item.x - left));
+    const to = Math.min(span, Math.ceil(item.x + item.width - left));
+    for (let x = from; x <= to; x++) covered[x]!++;
+  }
+
+  const allowed = Math.max(1, Math.floor(items.length * 0.02));
+  const gutters: number[] = [];
+  let start = -1;
+  for (let x = Math.floor(span * 0.1); x <= Math.ceil(span * 0.9); x++) {
+    const empty = covered[x]! <= allowed;
+    if (empty && start < 0) start = x;
+    if ((!empty || x === Math.ceil(span * 0.9)) && start >= 0) {
+      if (x - start >= 8) gutters.push(left + (start + x) / 2);
+      start = -1;
+    }
+  }
+  if (!gutters.length) return [items];
+
+  const columns: TextItem[][] = Array.from({ length: gutters.length + 1 }, () => []);
+  for (const item of items) {
+    const centre = item.x + item.width / 2;
+    columns[gutters.filter((g) => centre > g).length]!.push(item);
+  }
+  // A "column" with very little text means this was not a real column split.
+  return columns.every((c) => c.length >= 8) ? columns : [items];
+}
+
 async function extractPdf(data: Buffer): Promise<Page[]> {
   let pdf: Awaited<ReturnType<typeof getDocumentProxy>>;
   try {
@@ -79,7 +127,7 @@ async function extractPdf(data: Buffer): Promise<Page[]> {
       if (!("str" in item) || !item.str.trim()) continue;
       items.push({ str: item.str, x: item.transform[4], y: item.transform[5], width: item.width, height: item.height });
     }
-    const lines = layoutLines(items).filter(Boolean);
+    const lines = splitColumns(items).flatMap(layoutLines).filter(Boolean);
     if (lines.length) pages.push({ page: number, lines });
   }
   if (!pages.length) throw new UserError("No text found. This looks like a scanned PDF, and OCR is not supported yet.");

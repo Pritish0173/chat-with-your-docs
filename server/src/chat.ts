@@ -43,9 +43,15 @@ export async function ask(db: Db, llm: Llm, userId: ObjectId, question: string) 
 
   const queries = [question];
   if (previousQuestions.length) queries.push(`${previousQuestions.at(-1)}\n${question}`);
-  const hits: Hit[] = (await currentVersions(db, userId)).size
-    ? await retrieve(db, userId, question, await llm.embed(queries))
-    : [];
+  let hits: Hit[] = [];
+  if ((await currentVersions(db, userId)).size) {
+    // If the embedding service is out of quota, search by keywords alone rather than fail.
+    const embeddings = await llm.embed(queries, "query").catch((error) => {
+      if (error instanceof UserError && error.status === 429) return [];
+      throw error;
+    });
+    hits = await retrieve(db, userId, question, embeddings);
+  }
 
   let answer: Pick<Message, "content" | "status" | "claims" | "sources"> = {
     content: NOT_FOUND,

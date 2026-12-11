@@ -6,7 +6,9 @@ import { after, before, describe, it } from "node:test";
 import OpenAI from "openai";
 import PDFDocument from "pdfkit";
 import { createApp } from "../src/app.ts";
+import { extractPages, SUPPORTED } from "../src/extract.ts";
 import { openDb, type Db } from "../src/db.ts";
+import { UserError } from "../src/errors.ts";
 import { fakeLlm, withRateLimitRetry, type Llm, type RawAnswer } from "../src/llm.ts";
 
 let db: Db;
@@ -15,11 +17,19 @@ let server: ReturnType<ReturnType<typeof createApp>["app"]["listen"]>;
 let documents: ReturnType<typeof createApp>["documents"];
 /** Lets a test make the "model" misbehave. */
 let override: RawAnswer | null = null;
+/** Makes question embedding fail like an exhausted free-tier quota. */
+let embeddingsLimited = false;
 
 before(async () => {
   db = await openDb({});
   const fake = fakeLlm();
-  const llm: Llm = { embed: fake.embed, answer: async (r) => override ?? fake.answer(r) };
+  const llm: Llm = {
+    embed: async (texts, kind) => {
+      if (embeddingsLimited && kind === "query") throw new UserError("The AI service's usage limit was reached.", 429);
+      return fake.embed(texts, kind);
+    },
+    answer: async (r) => override ?? fake.answer(r),
+  };
   const created = createApp(db, llm);
   documents = created.documents;
   server = created.app.listen(0, "127.0.0.1");
@@ -111,6 +121,15 @@ describe("answers show their source and refuse when unsupported", () => {
     assert.doesNotMatch(answer.content, /leave any time/);
   });
 
+  it("accepts a quote that adds a currency symbol to a table cell", async () => {
+    const user = await signUp("currency@example.com");
+    await user.upload("rates.txt", "Head of household | 23,625");
+    override = { answerable: true, claims: [{ text: "The amount for head of household is $23,625.", citations: [{ source: 1, quote: "Head of household | $23,625" }] }] };
+    const answer = await user.ask("What is the head of household amount?");
+    override = null;
+    assert.equal(answer.status, "answered");
+  });
+
   it("drops a claim with a number the source does not contain", async () => {
     const user = await signUp("number@example.com");
     await user.upload("policy.txt", "The notice period for termination is 30 days.");
@@ -187,6 +206,44 @@ describe("PDF tables", () => {
   });
 });
 
+describe("multi-column PDF pages", () => {
+  function columnPdf(): Promise<Buffer> {
+    return new Promise((resolve) => {
+      const pdf = new PDFDocument({ margin: 50 });
+      const parts: Buffer[] = [];
+      pdf.on("data", (part) => parts.push(part));
+      pdf.on("end", () => resolve(Buffer.concat(parts)));
+      const first = Array.from({ length: 14 }, (_, i) => `Alpha rule ${i + 1} says every report must be filed by the first office.`).join(" ");
+      const second = Array.from({ length: 14 }, (_, i) => `Beta rule ${i + 1} says every payment must be approved by the second office.`).join(" ");
+      pdf.fontSize(10).text(first, 50, 60, { width: 220, align: "left" });
+      pdf.text(second, 320, 60, { width: 220, align: "left" });
+      pdf.end();
+    });
+  }
+
+  it("reads one column after the other, not across", async () => {
+    const [page] = await extractPages(await columnPdf(), SUPPORTED.pdf!);
+    const lines = page!.lines;
+    const lastAlpha = lines.map((l) => l.includes("Alpha")).lastIndexOf(true);
+    const firstBeta = lines.findIndex((l) => l.includes("Beta"));
+    assert.ok(firstBeta > lastAlpha, "the whole left column should come before the right column");
+    assert.ok(lines.every((l) => !(l.includes("Alpha") && l.includes("Beta"))), "no line mixes the two columns");
+  });
+
+  it("does not split a table into columns", async () => {
+    const pages = await extractPages(
+      await tablePdf([
+        ["Plan", "Monthly price", "Seats"],
+        ["Starter plan", "19", "3"],
+        ["Business plan", "99", "25"],
+      ]),
+      SUPPORTED.pdf!,
+    );
+    const lines = pages.flatMap((p) => p.lines);
+    assert.ok(lines.includes("Business plan | 99 | 25"), `rows should stay together, got: ${JSON.stringify(lines)}`);
+  });
+});
+
 describe("AI service rate limits", () => {
   const limited = () => new OpenAI.APIError(429, undefined, "Please retry in 12.5s.", undefined);
 
@@ -231,6 +288,21 @@ describe("uploaded files are not kept", () => {
     const user = await signUp("nofileroute@example.com");
     const { data } = await user.upload("notes.txt", "The warehouse opens at 7 am.");
     assert.equal((await user.call(`/documents/${data.id}/file`)).status, 404);
+  });
+});
+
+describe("embedding quota exhausted", () => {
+  it("still answers from keyword search", async () => {
+    const user = await signUp("quota@example.com");
+    await user.upload("policy.txt", "The notice period for termination is 30 days.");
+    embeddingsLimited = true;
+    try {
+      const answer = await user.ask("What is the notice period for termination?");
+      assert.equal(answer.status, "answered");
+      assert.match(answer.content, /30 days/);
+    } finally {
+      embeddingsLimited = false;
+    }
   });
 });
 

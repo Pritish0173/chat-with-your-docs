@@ -11,7 +11,7 @@ const providers = {
     apiKey: process.env.GEMINI_API_KEY || "",
     baseURL: "https://generativelanguage.googleapis.com/v1beta/openai/",
     chatModel: process.env.GEMINI_CHAT_MODEL || "gemini-3.5-flash-lite",
-    embeddingModel: process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-001",
+    embeddingModel: process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-2",
   },
   openai: {
     keyName: "OPENAI_API_KEY",
