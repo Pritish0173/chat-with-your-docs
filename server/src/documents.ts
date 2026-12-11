@@ -14,7 +14,7 @@ export function documentService(db: Db, llm: Llm) {
     const current = { _id: id, version, status: "processing" as const };
     try {
       const doc = await db.documents.findOne(current);
-      const file = doc && (await db.files.findOne({ _id: id }));
+      const file = doc && (await db.files.findOne({ _id: id, version }));
       if (!doc || !file) return;
 
       const pages = await extractPages(Buffer.from(file.data.buffer), doc.mime);
@@ -43,6 +43,10 @@ export function documentService(db: Db, llm: Llm) {
       const message = error instanceof UserError ? error.message : "Processing failed. Try uploading the file again.";
       await db.chunks.deleteMany({ documentId: id, version });
       await db.documents.updateOne(current, { $set: { status: "failed", error: message } });
+    } finally {
+      // Only the extracted text is kept. The version check protects a newer
+      // upload that replaced this one while it was being processed.
+      await db.files.deleteOne({ _id: id, version });
     }
   }
 
@@ -87,7 +91,7 @@ export function documentService(db: Db, llm: Llm) {
         throw error;
       }
       await db.chunks.deleteMany({ documentId: id, version: { $lt: version } });
-      await db.files.replaceOne({ _id: id }, { userId, data: new Binary(data) }, { upsert: true });
+      await db.files.replaceOne({ _id: id }, { userId, version, data: new Binary(data) }, { upsert: true });
       enqueue(id, version);
       return { id: id.toHexString(), version };
     },

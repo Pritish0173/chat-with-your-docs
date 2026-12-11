@@ -40,7 +40,7 @@ Browser ──► Next.js ──/api──► Express (localhost only) ──►
                                     └──► Gemini (embeddings, answers)
 ```
 
-**Upload.** The file is stored, then processed in the background:
+**Upload.** The file is held only while it is processed in the background, then deleted. Only the extracted text is kept:
 1. Text is extracted. For PDFs, rows are rebuilt from text positions and wide gaps become `|`, so a table value stays next to its row label.
 2. Text is split into chunks of about 1,400 characters. A chunk never crosses a page, and a table that continues keeps its header row.
 3. Each chunk is embedded and saved with its owner, document and version.
@@ -76,6 +76,7 @@ A malicious document can still skew an answer about its own content. The quote s
 
 - **The server verifies every answer instead of trusting the prompt.** The cost: correct answers are sometimes dropped, for example when the model paraphrases a quote or adds up two numbers. For people making real decisions, that is the right way to fail.
 - **Gemini free tier**, so the demo costs nothing. It has daily request limits, and Google may use free-tier content to improve its products. Real users need the paid tier. Both providers are called through the OpenAI SDK, so switching is a change of key.
+- **The original file is not kept.** It is deleted once processed, so only extracted text is stored. That means less private data held, a smaller database, and nothing to leave behind on delete. The cost: no "open the original page" link (citations show file, page and quote instead), and a document can't be re-processed with better extraction without uploading it again.
 - **No streaming.** An answer can't be shown before it has been checked.
 - **Replacing a document removes the old one immediately,** even if the new one then fails to process. No answer beats a stale one. There is no version history.
 - **Exact search in Node instead of Atlas Vector Search.** A separate search index updates with a delay, so it could briefly return deleted or replaced text. A scan of one user's chunks is always consistent and fast enough at 30 documents per user. It would not scale far beyond that.
@@ -98,5 +99,5 @@ A malicious document can still skew an answer about its own content. The quote s
 3. **Missed passages.** If search doesn't find the right chunk, the app says "not found" although the answer is there. Questions that need the whole document ("list every obligation") are weak.
 4. **Free-tier limits.** Gemini's free tier allows about 100 embeddings a minute. A long PDF pauses and resumes, so it can take several minutes, and a busy demo can hit the daily cap.
 5. **Third-party processing.** Document text is sent to Google. On the free tier it may be used to improve their products, so this demo is not for confidential documents.
-6. **Deletion limits.** Data is removed from the live database, but not from the host's backups until they expire.
-7. **Scale.** One process, in-memory rate limits and processing queue, files stored in the database.
+6. **Deletion limits.** Data is removed from the live database, but not from the host's backups until they expire. The extracted text of a document is still text that could be sensitive.
+7. **Scale.** One process, with in-memory rate limits and processing queue. Uploads wait in the database until processed, so a restart mid-way resumes from there.

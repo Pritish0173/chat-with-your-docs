@@ -5,13 +5,12 @@ import { api, type ChatMessage, type Citation } from "../lib/api";
 
 function Source({ citation, number }: { citation: Citation; number: number }) {
   const where = citation.page ? `, page ${citation.page}` : "";
-  const href = `/api/documents/${citation.documentId}/file${citation.page ? `#page=${citation.page}` : ""}`;
   return (
     <li className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm">
-      <a href={href} target="_blank" rel="noreferrer" className="font-medium text-indigo-700 hover:underline">
+      <p className="font-medium text-indigo-700">
         [{number}] {citation.documentName}
         {where}
-      </a>
+      </p>
       <blockquote className="mt-1 whitespace-pre-wrap border-l-2 border-slate-300 pl-2 text-slate-600">{citation.quote}</blockquote>
     </li>
   );

@@ -72,15 +72,6 @@ export function createApp(db: Db, llm: Llm) {
     res.status(202).json(await documents.upload(res.locals.userId, name, req.file.buffer, replaceId));
   });
 
-  api.get("/documents/:id/file", async (req, res) => {
-    const doc = await db.documents.findOne({ _id: toId(req.params.id), userId: res.locals.userId, status: { $ne: "deleting" } });
-    const file = doc && (await db.files.findOne({ _id: doc._id, userId: res.locals.userId }));
-    if (!doc || !file) throw new UserError("Document not found.", 404);
-    // Only PDFs are shown in the browser; everything else downloads.
-    if (doc.mime !== "application/pdf") res.attachment(doc.name);
-    res.type(doc.mime).send(Buffer.from(file.data.buffer));
-  });
-
   api.delete("/documents/:id", async (req, res) => {
     await documents.remove(res.locals.userId, toId(req.params.id));
     res.json({ ok: true });

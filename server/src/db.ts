@@ -28,9 +28,11 @@ export interface Doc {
   updatedAt: Date;
 }
 
+/** The upload, kept only until processing finishes. Never served back to anyone. */
 export interface StoredFile {
   _id: ObjectId; // same as the document id
   userId: ObjectId;
+  version: number;
   data: Binary;
 }
 

@@ -128,7 +128,6 @@ describe("documents are private", () => {
     const { data } = await alice.upload("secret.txt", "The vault access code is 7421.");
 
     assert.deepEqual((await mallory.call("/documents")).data, []);
-    assert.equal((await mallory.call(`/documents/${data.id}/file`)).status, 404);
     assert.equal((await mallory.call(`/documents/${data.id}`, "DELETE")).status, 404);
     assert.equal((await mallory.ask("What is the vault access code?")).status, "not_found");
 
@@ -214,6 +213,27 @@ describe("AI service rate limits", () => {
   });
 });
 
+describe("uploaded files are not kept", () => {
+  it("deletes the file once it has been processed", async () => {
+    const user = await signUp("nofile@example.com");
+    await user.upload("notes.txt", "The warehouse opens at 7 am.");
+    assert.equal(await db.files.countDocuments(), 0);
+    assert.equal((await user.ask("What time does the warehouse opens?")).status, "answered");
+  });
+
+  it("deletes the file when processing fails", async () => {
+    const user = await signUp("nofilefail@example.com");
+    await user.upload("broken.pdf", "%PDF-1.4 this is not really a pdf");
+    assert.equal(await db.files.countDocuments(), 0);
+  });
+
+  it("has no route that serves the original file", async () => {
+    const user = await signUp("nofileroute@example.com");
+    const { data } = await user.upload("notes.txt", "The warehouse opens at 7 am.");
+    assert.equal((await user.call(`/documents/${data.id}/file`)).status, 404);
+  });
+});
+
 describe("delete means gone", () => {
   it("removes the file, the text and answers that used it", async () => {
     const user = await signUp("delete@example.com");
@@ -222,7 +242,6 @@ describe("delete means gone", () => {
 
     assert.equal((await user.call(`/documents/${data.id}`, "DELETE")).status, 200);
 
-    assert.equal((await user.call(`/documents/${data.id}/file`)).status, 404);
     assert.doesNotMatch(JSON.stringify((await user.call("/messages")).data), /450/);
     assert.equal(await db.chunks.countDocuments({ content: /450 dollars/ }), 0);
     assert.equal((await user.ask("What is the cancellation fee?")).status, "not_found");

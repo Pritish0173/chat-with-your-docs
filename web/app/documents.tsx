@@ -52,7 +52,7 @@ export function Documents({ documents, onChange }: { documents: DocumentInfo[]; 
         <button onClick={() => choose(null)} disabled={uploading} className="w-full rounded-lg bg-indigo-600 py-2 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-50">
           {uploading ? "Uploading…" : "Upload documents"}
         </button>
-        <p className="mt-2 text-xs text-slate-500">PDF, DOCX, TXT, MD or CSV, up to 15 MB. Uploading the same file name replaces the old version.</p>
+        <p className="mt-2 text-xs text-slate-500">PDF, DOCX, TXT, MD or CSV, up to 15 MB. Uploading the same file name replaces the old version. Only the extracted text is kept, not the file.</p>
         {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
         <input
           ref={picker}
@@ -71,9 +71,9 @@ export function Documents({ documents, onChange }: { documents: DocumentInfo[]; 
         {documents.length === 0 && <li className="text-sm text-slate-500">No documents yet.</li>}
         {documents.map((doc) => (
           <li key={doc.id} className="rounded-lg border border-slate-200 bg-white p-3">
-            <a href={`/api/documents/${doc.id}/file`} target="_blank" rel="noreferrer" className="block truncate text-sm font-medium hover:underline" title={doc.name}>
+            <p className="truncate text-sm font-medium" title={doc.name}>
               {doc.name}
-            </a>
+            </p>
             <p className="mt-1 text-xs text-slate-500">
               Version {doc.version}
               {doc.pageCount ? ` · ${doc.pageCount} pages` : ""} ·{" "}
