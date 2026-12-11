@@ -11,7 +11,7 @@ const config: NextConfig = {
     return [{ source: "/api/:path*", destination: `${api}/api/:path*` }];
   },
   // Uploads are up to 15 MB; answers can take a while.
-  experimental: { proxyTimeout: 120_000 },
+  experimental: { proxyTimeout: 120_000, agentUpgrade: false },
   async headers() {
     return [
       {
