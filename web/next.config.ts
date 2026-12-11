@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 const api = process.env.API_URL || "http://127.0.0.1:4000";
 
 const config: NextConfig = {
+  agentRules: false,
   turbopack: { root: fileURLToPath(new URL("..", import.meta.url)) },
   // The browser talks only to this origin, so the session cookie is first-party.
   async rewrites() {
