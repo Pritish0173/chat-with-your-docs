@@ -3,10 +3,11 @@
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { after, before, describe, it } from "node:test";
+import OpenAI from "openai";
 import PDFDocument from "pdfkit";
 import { createApp } from "../src/app.ts";
 import { openDb, type Db } from "../src/db.ts";
-import { fakeLlm, type Llm, type RawAnswer } from "../src/llm.ts";
+import { fakeLlm, withRateLimitRetry, type Llm, type RawAnswer } from "../src/llm.ts";
 
 let db: Db;
 let base: string;
@@ -184,6 +185,32 @@ describe("PDF tables", () => {
     const [doc] = (await user.call("/documents")).data;
     assert.equal(doc.status, "failed");
     assert.ok(doc.error);
+  });
+});
+
+describe("AI service rate limits", () => {
+  const limited = () => new OpenAI.APIError(429, undefined, "Please retry in 12.5s.", undefined);
+
+  it("waits as long as asked, then succeeds", async () => {
+    const waits: number[] = [];
+    let calls = 0;
+    const result = await withRateLimitRetry(
+      async () => {
+        if (++calls < 3) throw limited();
+        return "ok";
+      },
+      5,
+      async (ms) => void waits.push(ms),
+    );
+    assert.equal(result, "ok");
+    assert.deepEqual(waits, [13500, 13500]);
+  });
+
+  it("gives up with a message the user can act on", async () => {
+    await assert.rejects(
+      withRateLimitRetry(async () => Promise.reject(limited()), 0),
+      /usage limit was reached/,
+    );
   });
 });
 

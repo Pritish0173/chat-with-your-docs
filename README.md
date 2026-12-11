@@ -96,6 +96,7 @@ A malicious document can still skew an answer about its own content. The quote s
 1. **A confidently wrong answer with a real quote.** Verification proves the quote exists and the numbers appear in the source. It does not prove the claim follows from them, for example reading the wrong column of a table.
 2. **Table extraction.** Merged cells, multi-column pages and rotated text can scramble rows.
 3. **Missed passages.** If search doesn't find the right chunk, the app says "not found" although the answer is there. Questions that need the whole document ("list every obligation") are weak.
-4. **Third-party processing.** Document text is sent to Google. On the free tier it may be used to improve their products, so this demo is not for confidential documents.
-5. **Deletion limits.** Data is removed from the live database, but not from the host's backups until they expire.
-6. **Scale.** One process, in-memory rate limits and processing queue, files stored in the database.
+4. **Free-tier limits.** Gemini's free tier allows about 100 embeddings a minute. A long PDF pauses and resumes, so it can take several minutes, and a busy demo can hit the daily cap.
+5. **Third-party processing.** Document text is sent to Google. On the free tier it may be used to improve their products, so this demo is not for confidential documents.
+6. **Deletion limits.** Data is removed from the live database, but not from the host's backups until they expire.
+7. **Scale.** One process, in-memory rate limits and processing queue, files stored in the database.

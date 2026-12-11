@@ -1,7 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import OpenAI from "openai";
 import { z } from "zod";
 import { config, EMBEDDING_DIMENSIONS } from "./config.ts";
+import { UserError } from "./errors.ts";
 
 export interface Source {
   id: number;
@@ -84,38 +86,67 @@ export function buildPrompt({ question, previousQuestions, sources }: AnswerRequ
   return `${excerpts}\n\n${context}Question: ${question}`;
 }
 
+const BUSY = "The AI service's usage limit was reached. Wait a minute and try again.";
+
+/**
+ * Retries a call that hit a rate limit, waiting as long as the API asks.
+ * Free tiers count every text embedded, so a long document has to pause
+ * several times before it is fully processed.
+ */
+export async function withRateLimitRetry<T>(call: () => Promise<T>, retries: number, wait: (ms: number) => Promise<unknown> = sleep): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await call();
+    } catch (error) {
+      if (!(error instanceof OpenAI.APIError) || error.status !== 429) throw error;
+      if (attempt >= retries) throw new UserError(BUSY, 429);
+      const asked = Number(/retry in ([\d.]+)s/i.exec(error.message)?.[1] ?? 30);
+      await wait(Math.min(asked + 1, 65) * 1000);
+    }
+  }
+}
+
 function hostedLlm(): Llm {
   const { apiKey, keyName, baseURL, chatModel, embeddingModel } = config.model;
   if (!apiKey) throw new Error(`${keyName} is not set. Copy .env.example to .env and add your key.`);
-  // Free tiers have per-minute limits, so retry (with backoff) more than usual.
-  const client = new OpenAI({ apiKey, baseURL, timeout: 60_000, maxRetries: 5 });
+  const client = new OpenAI({ apiKey, baseURL, timeout: 60_000, maxRetries: 2 });
   return {
     async embed(texts) {
       const vectors: number[][] = [];
-      for (let i = 0; i < texts.length; i += 64) {
-        const batch = texts.slice(i, i + 64);
-        const response = await client.embeddings.create({
-          model: embeddingModel,
-          input: batch,
-          dimensions: EMBEDDING_DIMENSIONS,
-          // Without this the SDK asks for base64, which not every compatible API returns.
-          encoding_format: "float",
-        });
+      // A question (one or two texts) fails fast; a document upload waits.
+      const retries = texts.length > 2 ? 10 : 0;
+      for (let i = 0; i < texts.length; i += 50) {
+        const batch = texts.slice(i, i + 50);
+        const response = await withRateLimitRetry(
+          () =>
+            client.embeddings.create({
+              model: embeddingModel,
+              input: batch,
+              dimensions: EMBEDDING_DIMENSIONS,
+              // Without this the SDK asks for base64, which not every compatible API returns.
+              encoding_format: "float",
+            }),
+          retries,
+        );
         if (response.data.length !== batch.length) throw new Error("The embedding API returned an unexpected number of results.");
         vectors.push(...response.data.map((d) => d.embedding));
       }
       return vectors;
     },
     async answer(request) {
-      const response = await client.chat.completions.create({
-        model: chatModel,
-        temperature: 0,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: buildPrompt(request) },
-        ],
-        response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: JSON_SCHEMA } },
-      });
+      const response = await withRateLimitRetry(
+        () =>
+          client.chat.completions.create({
+            model: chatModel,
+            temperature: 0,
+            messages: [
+              { role: "system", content: SYSTEM_PROMPT },
+              { role: "user", content: buildPrompt(request) },
+            ],
+            response_format: { type: "json_schema", json_schema: { name: "answer", strict: true, schema: JSON_SCHEMA } },
+          }),
+        0,
+      );
       const content = response.choices[0]?.message.content;
       if (!content) return { answerable: false, claims: [] };
       return RawAnswer.parse(JSON.parse(content));
