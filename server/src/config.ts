@@ -4,6 +4,15 @@ import { fileURLToPath } from "node:url";
 const envFile = fileURLToPath(new URL("../../.env", import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
+/** Forgives common copy-paste slips in a hosting dashboard: spaces, quotes, a leading "MONGODB_URI=". */
+export function cleanMongoUri(value: string): string {
+  return value
+    .trim()
+    .replace(/^MONGODB_URI\s*=\s*/i, "")
+    .replace(/^["']+|["']+$/g, "")
+    .trim();
+}
+
 // Both providers speak the OpenAI API; only the address, key and model names differ.
 const providers = {
   gemini: {
@@ -27,7 +36,7 @@ const llmProvider = process.env.LLM_PROVIDER || (!process.env.GEMINI_API_KEY && 
 
 export const config = {
   port: Number(process.env.API_PORT || 4000),
-  mongoUri: process.env.MONGODB_URI || "",
+  mongoUri: cleanMongoUri(process.env.MONGODB_URI || ""),
   dataDir: fileURLToPath(new URL("../.data", import.meta.url)),
   llmProvider,
   model: llmProvider === "openai" ? providers.openai : providers.gemini,

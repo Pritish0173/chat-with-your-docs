@@ -89,6 +89,14 @@ export async function openDb(options: { uri?: string; dir?: string }): Promise<D
   let uri = options.uri;
   let stopLocal = async () => {};
 
+  // Never print the value: it contains the database password.
+  if (uri && !/^mongodb(\+srv)?:\/\//.test(uri)) {
+    throw new Error(
+      "MONGODB_URI is set but does not start with mongodb:// or mongodb+srv://. " +
+        "Paste only the connection string (no quotes, no variable name) and replace <password> with your real password.",
+    );
+  }
+
   if (!uri) {
     const { MongoMemoryServer } = await import("mongodb-memory-server-core");
     if (options.dir) mkdirSync(options.dir, { recursive: true });

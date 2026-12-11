@@ -1,6 +1,9 @@
 FROM node:22-slim
 WORKDIR /app
 
+# `ps` lets the process runner stop the web and API processes together.
+RUN apt-get update && apt-get install -y --no-install-recommends procps && rm -rf /var/lib/apt/lists/*
+
 COPY package.json package-lock.json ./
 COPY server/package.json server/
 COPY web/package.json web/

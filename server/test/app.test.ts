@@ -6,6 +6,7 @@ import { after, before, describe, it } from "node:test";
 import OpenAI from "openai";
 import PDFDocument from "pdfkit";
 import { createApp } from "../src/app.ts";
+import { cleanMongoUri } from "../src/config.ts";
 import { extractPages, SUPPORTED } from "../src/extract.ts";
 import { openDb, type Db } from "../src/db.ts";
 import { UserError } from "../src/errors.ts";
@@ -241,6 +242,24 @@ describe("multi-column PDF pages", () => {
     );
     const lines = pages.flatMap((p) => p.lines);
     assert.ok(lines.includes("Business plan | 99 | 25"), `rows should stay together, got: ${JSON.stringify(lines)}`);
+  });
+});
+
+describe("MONGODB_URI from a hosting dashboard", () => {
+  const uri = "mongodb+srv://user:pass@cluster0.example.mongodb.net/?retryWrites=true";
+  it("forgives spaces, quotes and a pasted variable name", () => {
+    assert.equal(cleanMongoUri(`  ${uri}  `), uri);
+    assert.equal(cleanMongoUri(`"${uri}"`), uri);
+    assert.equal(cleanMongoUri(`'${uri}'`), uri);
+    assert.equal(cleanMongoUri(`MONGODB_URI=${uri}`), uri);
+    assert.equal(cleanMongoUri(""), "");
+  });
+
+  it("refuses a value that is not a connection string, without printing it", async () => {
+    await assert.rejects(
+      openDb({ uri: "cluster0.example.mongodb.net secret-password" }),
+      (error: Error) => /does not start with mongodb/.test(error.message) && !error.message.includes("secret-password"),
+    );
   });
 });
 
